@@ -6,6 +6,7 @@
 //
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -24,6 +25,15 @@
 // Legacy bookmark migration — parse the wxConfig INI file without wxWidgets.
 // Format: [Section/Path] groups with Key=Base64Value entries.
 // ---------------------------------------------------------------------------
+static bool isXLDNoninteractiveLaunch() {
+    const char* enabled = std::getenv("XLIGHTS_DESIGNER_ENABLED");
+    if (enabled == nullptr) {
+        return false;
+    }
+    std::string value(enabled);
+    return value == "1" || value == "true" || value == "TRUE" || value == "yes" || value == "YES";
+}
+
 static void loadLegacyBookmarks() {
     // Resolve ~/Library/Containers/org.xlights/Data/Library/Preferences/xLights-Bookmarks Preferences
     const char* home = std::getenv("HOME");
@@ -59,9 +69,15 @@ bool ObtainAccessToURL(const std::string &path, bool enforceWritable) {
         static std::mutex oldLock;
         std::unique_lock<std::mutex> lock(oldLock);
         if (!oldPrefsChecked) {
-            loadLegacyBookmarks();
-            xLights_Apple_core::purgeTemporaryBookmarksSync();
-            xLights_Apple_core::purgeRedundantBookmarksSync();
+            // XLD automation must reach its API listener before any user-facing
+            // access repair can happen. Legacy bookmark migration is a best
+            // effort startup cleanup, and malformed or inaccessible bookmark
+            // preference files can block before the owned API can report health.
+            if (!isXLDNoninteractiveLaunch()) {
+                loadLegacyBookmarks();
+                xLights_Apple_core::purgeTemporaryBookmarksSync();
+                xLights_Apple_core::purgeRedundantBookmarksSync();
+            }
         }
         oldPrefsChecked = true;
     }
