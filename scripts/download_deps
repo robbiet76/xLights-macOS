@@ -35,6 +35,7 @@ fi
 
 export TAG=$(grep 'Current dependency version: xlights_' README.macOS | sed 's/.*xlights_//')
 export OLDTAG=$(cat .CURTAG 2>/dev/null || true)
+DEPS_DIR="xLights-macOS-dependencies"
 
 echo "Tag:  $TAG"
 echo "Old Tag:  $OLDTAG"
@@ -43,7 +44,7 @@ if [ "x$OLDTAG" == "x" ]; then
     OLDTAG="xxxxx"
 fi
 if [ "$OLDTAG" == "LOCAL" ]; then
-    rm -rf xLights-macOS-dependencies*
+    rm -rf "$DEPS_DIR"
     if [ -f dependencies/include/lualib.h ]; then
         #link is already good
         exit 0
@@ -51,7 +52,7 @@ if [ "$OLDTAG" == "LOCAL" ]; then
 fi
 if [ $TAG != $OLDTAG ]; then
     rm -f dependencies
-    rm -rf xLights-macOS-dependencies*
+    rm -rf "$DEPS_DIR"
     rm -f .CURTAG
 fi
 
@@ -80,7 +81,7 @@ attempt=1
 while [ $attempt -le $MAX_ATTEMPTS ]; do
     echo "Fetching dependencies (attempt $attempt of $MAX_ATTEMPTS)..."
     rm -f xLights-macOS-dependencies.tar.zst
-    rm -rf xLights-macOS-dependencies xLights-macOS-dependencies-${TAG}
+    rm -rf "$DEPS_DIR"
 
     if ! curl -L --fail --retry 3 --retry-delay 5 "${DEPS_URL}" --output xLights-macOS-dependencies.tar.zst; then
         echo "  curl failed on attempt $attempt"
@@ -104,15 +105,13 @@ if [ ! -d xLights-macOS-dependencies ]; then
     exit 1
 fi
 
-mv xLights-macOS-dependencies xLights-macOS-dependencies-${TAG}
-
 # ANGLE's prebuilt libEGL.xcframework and libGLESv2.xcframework ship with
 # Info.plists that omit CFBundleShortVersionString, which App Store Connect
 # rejects with "ITMS-90057: missing required key CFBundleShortVersionString".
 # Patch both framework slices (device + simulator) in place. The framework's
 # existing CFBundleVersion is 1.0, so we mirror that for the short string.
-for fw_plist in xLights-macOS-dependencies-${TAG}/lib-ios/libEGL.xcframework/*/libEGL.framework/Info.plist \
-                xLights-macOS-dependencies-${TAG}/lib-ios/libGLESv2.xcframework/*/libGLESv2.framework/Info.plist; do
+for fw_plist in "$DEPS_DIR"/lib-ios/libEGL.xcframework/*/libEGL.framework/Info.plist \
+                "$DEPS_DIR"/lib-ios/libGLESv2.xcframework/*/libGLESv2.framework/Info.plist; do
     if [ -f "$fw_plist" ]; then
         plutil -remove CFBundleShortVersionString "$fw_plist" 2>/dev/null || true
         plutil -insert CFBundleShortVersionString -string "1.0" "$fw_plist"
@@ -120,6 +119,6 @@ for fw_plist in xLights-macOS-dependencies-${TAG}/lib-ios/libEGL.xcframework/*/l
     fi
 done
 
-ln -sf xLights-macOS-dependencies-${TAG} dependencies
+ln -sf "$DEPS_DIR" dependencies
 rm -f xLights-macOS-dependencies.tar.zst
 echo $TAG > .CURTAG
